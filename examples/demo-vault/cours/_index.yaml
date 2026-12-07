@@ -1,0 +1,18 @@
+tp-nlp-camembert.pdf:
+  title: TP NLP CamemBERT
+  summary: Fine-tuning CamemBERT sur 14 000 tickets français (PyTorch, F1 macro = 0,89).
+  tags: [cours, nlp, pytorch]
+  sensitivity: public
+  priority: 85
+systemes-distribues.md:
+  title: Cours Systèmes Distribués
+  summary: Implémentation Raft en Python, tolérance aux partitions réseau et files Kafka.
+  tags: [cours, backend, distribue]
+  sensitivity: public
+  priority: 75
+mlops-deploiement.md:
+  title: Cours MLOps & Déploiement
+  summary: Export ONNX Runtime (3,4x plus rapide) et monitoring de dérive en production.
+  tags: [cours, mlops, docker]
+  sensitivity: public
+  priority: 75

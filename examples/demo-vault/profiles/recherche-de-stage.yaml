@@ -1,0 +1,21 @@
+id: recherche-de-stage
+name: Recherche de stage
+description: Profil routeur pour candidatures, lettres de motivation, emails recruteurs et préparation d'entretiens.
+default_sensitivity: standard
+skills:
+  - humanizer
+sources:
+  - path: profil.md
+    mode: always
+  - path: criteres-stage.md
+    mode: always
+  - path: cvs
+    mode: always
+  - path: style
+    mode: always
+  - path: cours
+    mode: catalog
+  - path: projets-github
+    mode: catalog
+  - path: lettres-motivation
+    mode: catalog

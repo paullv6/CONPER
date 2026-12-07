@@ -1,0 +1,6 @@
+lettre-nlp-fr.md:
+  title: Lettre type NLP / Backend (FR)
+  summary: Lettre courte orientée preuves chiffrées (stage DataFlow Lab + TP CamemBERT).
+  tags: [lettre, nlp, backend]
+  lang: fr
+  sensitivity: standard

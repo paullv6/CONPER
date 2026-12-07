@@ -1,0 +1,10 @@
+conper-demo-router.md:
+  title: conper-demo-router
+  summary: Routeur CLI Python de skills réduisant de 80% les tokens de prompt sur agents de code.
+  tags: [github, python, cli, llm]
+  sensitivity: public
+pulse-api.md:
+  title: pulse-api
+  summary: Service FastAPI + PostgreSQL d'ingestion asynchrone de séries temporelles.
+  tags: [github, python, fastapi, postgresql]
+  sensitivity: public

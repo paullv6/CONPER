@@ -1,0 +1,12 @@
+cv-data-fr.md:
+  title: CV Data & Backend Python (FR)
+  summary: CV français orienté NLP, PyTorch et API FastAPI.
+  tags: [cv, data, backend]
+  lang: fr
+  variant: data
+cv-data-en.md:
+  title: Resume ML & Backend Python (EN)
+  summary: English resume focused on NLP, PyTorch, and FastAPI systems.
+  tags: [cv, data, backend]
+  lang: en
+  variant: data
