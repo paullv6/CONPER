@@ -78,8 +78,8 @@ L'atelier web permet de :
 {
   "mcpServers": {
     "conper": {
-      "command": "/home/paullv/CONPER/.venv/bin/conper",
-      "args": ["mcp", "--vault", "/home/paullv/.conper/vault"]
+      "command": "/path/to/CONPER/.venv/bin/conper",
+      "args": ["mcp", "--vault", "/path/to/.conper/vault"]
     }
   }
 }
