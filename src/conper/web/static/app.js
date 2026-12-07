@@ -5,6 +5,10 @@ const state = {
   lastCompiledText: "",
   lastDetectedText: "",
   selectedProposalId: null,
+  docFolderFilter: "all",
+  docMode: "upload",
+  selectedDocId: null,
+  selectedFiles: [],
 };
 
 const TARGET_LABELS = {
@@ -16,10 +20,11 @@ const TARGET_LABELS = {
 };
 
 async function api(url, opts = {}) {
-  const res = await fetch(url, {
-    headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
-    ...opts,
-  });
+  const isForm = opts.body instanceof FormData;
+  const headers = isForm
+    ? { ...(opts.headers || {}) }
+    : { "Content-Type": "application/json", ...(opts.headers || {}) };
+  const res = await fetch(url, { ...opts, headers });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
     throw new Error(err.detail || res.statusText);
@@ -27,16 +32,21 @@ async function api(url, opts = {}) {
   return res;
 }
 
+function switchView(viewName) {
+  document.querySelectorAll(".nav-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.view === viewName);
+  });
+  document.querySelectorAll(".view").forEach((v) => {
+    v.classList.toggle("active", v.id === `view-${viewName}`);
+  });
+  if (viewName === "documents") renderDocumentsView();
+  if (viewName === "proposals") loadProposals();
+  if (viewName === "skills") loadSkills();
+}
+
 function setupNav() {
   document.querySelectorAll(".nav-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
-      document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
-      btn.classList.add("active");
-      document.getElementById(`view-${btn.dataset.view}`).classList.add("active");
-      if (btn.dataset.view === "proposals") loadProposals();
-      if (btn.dataset.view === "skills") loadSkills();
-    });
+    btn.addEventListener("click", () => switchView(btn.dataset.view));
   });
 }
 
@@ -139,6 +149,125 @@ function renderCatalogTree() {
   });
 }
 
+function setDocMode(mode) {
+  state.docMode = mode;
+  document.querySelectorAll("[data-doc-mode]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.docMode === mode);
+  });
+  ["upload", "create", "edit"].forEach((m) => {
+    document.getElementById(`doc-panel-${m}`).classList.toggle("hidden", m !== mode);
+  });
+}
+
+function populateFolderSelects() {
+  const folders = state.overview.folders || ["."];
+  ["upload-folder", "create-folder"].forEach((selId) => {
+    const sel = document.getElementById(selId);
+    const prev = sel.value;
+    sel.innerHTML = "";
+    folders.forEach((f) => {
+      const opt = document.createElement("option");
+      opt.value = f;
+      opt.textContent = f === "." ? "(racine du vault)" : f;
+      sel.appendChild(opt);
+    });
+    if (prev && folders.includes(prev)) sel.value = prev;
+    else if (folders.includes("cours") && selId === "upload-folder") sel.value = "cours";
+  });
+}
+
+function renderDocumentsView() {
+  if (!state.overview) return;
+  populateFolderSelects();
+
+  const pills = document.getElementById("folder-pills");
+  pills.innerHTML = "";
+  const folderOptions = [
+    { key: "all", label: "Tous" },
+    ...(state.overview.folders || ["."]).map((f) => ({
+      key: f === "." ? "racine" : f,
+      label: f === "." ? "racine" : f,
+    })),
+  ];
+
+  folderOptions.forEach(({ key, label }) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `folder-pill ${state.docFolderFilter === key ? "active" : ""}`;
+    btn.textContent = label;
+    btn.addEventListener("click", () => {
+      state.docFolderFilter = key;
+      if (key !== "all") {
+        const mapped = key === "racine" ? "." : key;
+        document.getElementById("upload-folder").value = mapped;
+        document.getElementById("create-folder").value = mapped;
+      }
+      renderDocumentsView();
+    });
+    pills.appendChild(btn);
+  });
+
+  const list = document.getElementById("docs-list");
+  list.innerHTML = "";
+  const grouped = state.overview.documents_by_folder;
+  const visibleEntries = Object.entries(grouped).filter(
+    ([folder]) => state.docFolderFilter === "all" || folder === state.docFolderFilter
+  );
+
+  let count = 0;
+  visibleEntries.forEach(([folder, docs]) => {
+    docs.forEach((doc) => {
+      count += 1;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `list-item ${doc.id === state.selectedDocId ? "active" : ""}`;
+      btn.innerHTML =
+        `<div><span class="doc-type-badge">${doc.file_type.toUpperCase()}</span><strong>${doc.title}</strong></div>` +
+        `<div class="mono muted">${doc.id}</div>` +
+        `<div class="muted">${doc.summary}</div>`;
+      btn.addEventListener("click", () => openDocumentEditor(doc.id));
+      list.appendChild(btn);
+    });
+  });
+
+  if (count === 0) {
+    list.innerHTML = '<p class="help-text">Aucun document dans ce dossier. Importe un PDF ou crée un fichier Markdown à droite.</p>';
+  }
+}
+
+async function openDocumentEditor(docId) {
+  state.selectedDocId = docId;
+  const res = await api(`/api/documents/${encodeURI(docId)}`);
+  const doc = await res.json();
+
+  document.getElementById("tab-doc-edit").classList.remove("hidden");
+  setDocMode("edit");
+
+  document.getElementById("edit-doc-id").textContent = doc.id;
+  document.getElementById("edit-title").value = doc.title || "";
+  document.getElementById("edit-summary").value = doc.summary || "";
+  document.getElementById("edit-lang").value = doc.lang || "";
+  document.getElementById("edit-variant").value = doc.variant || "";
+  document.getElementById("edit-sensitivity").value = doc.sensitivity || "standard";
+  document.getElementById("edit-tags").value = (doc.tags || []).join(", ");
+  document.getElementById("edit-doc-status").textContent = "";
+
+  const isRoot = !doc.id.includes("/");
+  document.getElementById("edit-meta-fields").classList.toggle("hidden", isRoot);
+
+  if (doc.editable) {
+    document.getElementById("edit-raw-wrap").classList.remove("hidden");
+    document.getElementById("edit-pdf-wrap").classList.add("hidden");
+    document.getElementById("edit-raw-text").value = doc.raw_text || "";
+  } else {
+    document.getElementById("edit-raw-wrap").classList.add("hidden");
+    document.getElementById("edit-pdf-wrap").classList.remove("hidden");
+    document.getElementById("edit-pdf-text").textContent = doc.extracted_text || "";
+  }
+
+  renderDocumentsView();
+}
+
 async function copyText(text, btn, defaultLabel) {
   if (!text) return;
   await navigator.clipboard.writeText(text);
@@ -152,10 +281,12 @@ async function loadOverview() {
   const res = await api("/api/overview");
   state.overview = await res.json();
   document.getElementById("vault-path").textContent = state.overview.vault_path;
+  document.getElementById("docs-badge").textContent = state.overview.documents_count ?? 0;
   document.getElementById("pending-badge").textContent = state.overview.pending_proposals_count;
   document.getElementById("skills-badge").textContent = state.overview.skills_count;
 
   const sel = document.getElementById("profile-select");
+  const prevProfile = sel.value;
   sel.innerHTML = "";
   state.overview.profiles.forEach((p) => {
     const opt = document.createElement("option");
@@ -163,9 +294,11 @@ async function loadOverview() {
     opt.textContent = p.name;
     sel.appendChild(opt);
   });
+  if (prevProfile) sel.value = prevProfile;
 
   renderTargetTabs();
   renderCatalogTree();
+  renderDocumentsView();
   await runCompile();
 }
 
@@ -228,6 +361,181 @@ async function loadSkills() {
       document.getElementById("skill-body").textContent = detail.body;
     });
     list.appendChild(btn);
+  });
+}
+
+function wireDocumentsEvents() {
+  document.getElementById("goto-docs-btn").addEventListener("click", () => {
+    switchView("documents");
+    setDocMode("upload");
+  });
+  document.getElementById("open-upload-btn").addEventListener("click", () => setDocMode("upload"));
+
+  document.querySelectorAll("[data-doc-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => setDocMode(btn.dataset.docMode));
+  });
+
+  document.getElementById("create-folder-btn").addEventListener("click", async () => {
+    const input = document.getElementById("new-folder-name");
+    const status = document.getElementById("folder-status");
+    const name = input.value.trim();
+    if (!name) return;
+    try {
+      await api("/api/folders", { method: "POST", body: JSON.stringify({ name }) });
+      input.value = "";
+      state.docFolderFilter = name;
+      status.textContent = `Dossier '${name}' créé.`;
+      await loadOverview();
+    } catch (err) {
+      status.textContent = err.message;
+    }
+  });
+
+  const dropzone = document.getElementById("dropzone");
+  const fileInput = document.getElementById("upload-file-input");
+  const updateFileLabel = (files) => {
+    state.selectedFiles = Array.from(files || []);
+    document.getElementById("dropzone-label").textContent = state.selectedFiles.length
+      ? state.selectedFiles.map((f) => f.name).join(", ")
+      : "Glisse tes fichiers ici ou clique pour parcourir (.pdf, .md, .txt)";
+  };
+
+  dropzone.addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", () => updateFileLabel(fileInput.files));
+  dropzone.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    dropzone.classList.add("dragover");
+  });
+  dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+  dropzone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dropzone.classList.remove("dragover");
+    updateFileLabel(e.dataTransfer.files);
+  });
+
+  document.getElementById("upload-submit-btn").addEventListener("click", async () => {
+    const status = document.getElementById("upload-status");
+    if (!state.selectedFiles.length) {
+      status.textContent = "Sélectionne d'abord au moins un fichier.";
+      return;
+    }
+    const folder = document.getElementById("upload-folder").value;
+    const summary = document.getElementById("upload-summary").value.trim();
+    const lang = document.getElementById("upload-lang").value;
+    const variant = document.getElementById("upload-variant").value.trim();
+    const sensitivity = document.getElementById("upload-sensitivity").value;
+    const tags = document.getElementById("upload-tags").value.trim();
+
+    try {
+      const uploadedIds = [];
+      for (const file of state.selectedFiles) {
+        const fd = new FormData();
+        fd.append("file", file);
+        fd.append("folder", folder);
+        fd.append("summary", summary);
+        fd.append("lang", lang);
+        fd.append("variant", variant);
+        fd.append("sensitivity", sensitivity);
+        fd.append("tags", tags);
+        const res = await api("/api/documents/upload", { method: "POST", body: fd });
+        const data = await res.json();
+        uploadedIds.push(data.id);
+      }
+      state.selectedFiles = [];
+      fileInput.value = "";
+      document.getElementById("upload-summary").value = "";
+      updateFileLabel([]);
+      status.textContent = `Importé : ${uploadedIds.join(", ")}`;
+      await loadOverview();
+      if (uploadedIds.length === 1) await openDocumentEditor(uploadedIds[0]);
+    } catch (err) {
+      status.textContent = err.message;
+    }
+  });
+
+  document.getElementById("create-doc-submit-btn").addEventListener("click", async () => {
+    const status = document.getElementById("create-doc-status");
+    const folder = document.getElementById("create-folder").value;
+    const filename = document.getElementById("create-filename").value.trim();
+    if (!filename) {
+      status.textContent = "Indique un nom de fichier.";
+      return;
+    }
+    const tags = document
+      .getElementById("create-tags")
+      .value.split(",")
+      .map((t) => t.trim())
+      .filter(Boolean);
+
+    try {
+      const res = await api("/api/documents/create", {
+        method: "POST",
+        body: JSON.stringify({
+          folder,
+          filename,
+          title: document.getElementById("create-title").value.trim(),
+          summary: document.getElementById("create-summary").value.trim(),
+          content: document.getElementById("create-content").value,
+          lang: document.getElementById("create-lang").value || null,
+          sensitivity: document.getElementById("create-sensitivity").value,
+          tags,
+        }),
+      });
+      const data = await res.json();
+      status.textContent = `Créé : ${data.id}`;
+      document.getElementById("create-filename").value = "";
+      document.getElementById("create-title").value = "";
+      document.getElementById("create-summary").value = "";
+      document.getElementById("create-content").value = "";
+      await loadOverview();
+      await openDocumentEditor(data.id);
+    } catch (err) {
+      status.textContent = err.message;
+    }
+  });
+
+  document.getElementById("edit-save-btn").addEventListener("click", async () => {
+    if (!state.selectedDocId) return;
+    const status = document.getElementById("edit-doc-status");
+    const isEditable = !document.getElementById("edit-raw-wrap").classList.contains("hidden");
+    const isRoot = !state.selectedDocId.includes("/");
+    const payload = {};
+    if (isEditable) {
+      payload.raw_text = document.getElementById("edit-raw-text").value;
+    }
+    if (!isRoot) {
+      payload.title = document.getElementById("edit-title").value.trim();
+      payload.summary = document.getElementById("edit-summary").value.trim();
+      payload.lang = document.getElementById("edit-lang").value;
+      payload.variant = document.getElementById("edit-variant").value.trim();
+      payload.sensitivity = document.getElementById("edit-sensitivity").value;
+      payload.tags = document
+        .getElementById("edit-tags")
+        .value.split(",")
+        .map((t) => t.trim())
+        .filter(Boolean);
+    }
+    try {
+      await api(`/api/documents/${encodeURI(state.selectedDocId)}`, {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      });
+      status.textContent = "Document enregistré.";
+      await loadOverview();
+    } catch (err) {
+      status.textContent = err.message;
+    }
+  });
+
+  document.getElementById("edit-delete-btn").addEventListener("click", async () => {
+    if (!state.selectedDocId) return;
+    const targetId = state.selectedDocId;
+    await api(`/api/documents/${encodeURI(targetId)}`, { method: "DELETE" });
+    state.selectedDocId = null;
+    state.extraDocIds.delete(targetId);
+    document.getElementById("tab-doc-edit").classList.add("hidden");
+    setDocMode("upload");
+    await loadOverview();
   });
 }
 
@@ -313,6 +621,8 @@ function wireEvents() {
       await copyText(data.prompt, btn, btn.textContent);
     });
   });
+
+  wireDocumentsEvents();
 }
 
 setupNav();

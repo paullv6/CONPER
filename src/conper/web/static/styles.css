@@ -175,6 +175,74 @@ button:focus-visible {
   gap: 8px;
 }
 
+.row-3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+}
+
+.folder-create-row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.folder-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.folder-pill {
+  padding: 4px 9px;
+  font-size: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.folder-pill.active {
+  background: var(--ink);
+  color: #FFFFFF;
+  border-color: var(--ink);
+}
+
+.doc-mode-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.dropzone {
+  padding: 24px 16px;
+  text-align: center;
+  border: 1px dashed var(--accent);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.dropzone.dragover {
+  background: #EFF6FF;
+  color: var(--ink);
+}
+
+.doc-type-badge {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--surface);
+  margin-right: 6px;
+}
+
 .check-row {
   display: flex;
   align-items: center;

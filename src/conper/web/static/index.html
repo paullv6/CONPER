@@ -14,6 +14,7 @@
     </div>
     <nav class="nav-tabs" aria-label="Navigation principale">
       <button class="nav-btn active" data-view="composer">Compositeur</button>
+      <button class="nav-btn" data-view="documents">Documents <span id="docs-badge" class="badge">0</span></button>
       <button class="nav-btn" data-view="proposals">Propositions <span id="pending-badge" class="badge">0</span></button>
       <button class="nav-btn" data-view="skills">Skills <span id="skills-badge" class="badge">0</span></button>
     </nav>
@@ -112,14 +113,217 @@
         <div class="divider"></div>
 
         <div>
-          <h2>Catalogue et ajouts manuels</h2>
+          <div class="pane-head">
+            <h2>Catalogue et ajouts manuels</h2>
+            <button id="goto-docs-btn" type="button" class="btn-secondary">+ Ajouter</button>
+          </div>
           <p class="help-text">Coche des documents pour les inclure en entier dans la compilation.</p>
           <div id="catalog-tree" class="catalog-tree"></div>
         </div>
       </aside>
     </section>
 
-    <!-- VUE 2: PROPOSITIONS & META-PROMPTS -->
+    <!-- VUE 2: DOCUMENTS -->
+    <section id="view-documents" class="view two-col-grid">
+      <div class="pane">
+        <div class="pane-head">
+          <h2>Dossiers & documents</h2>
+          <button id="open-upload-btn" type="button" class="btn-primary">+ Importer</button>
+        </div>
+
+        <div class="folder-create-row">
+          <input id="new-folder-name" type="text" placeholder="Nouveau dossier (ex. scolarite)" />
+          <button id="create-folder-btn" type="button" class="btn-secondary">Créer</button>
+        </div>
+        <p id="folder-status" class="status-note"></p>
+
+        <div id="folder-pills" class="folder-pills"></div>
+        <div id="docs-list" class="docs-list"></div>
+      </div>
+
+      <div class="pane">
+        <div class="doc-mode-tabs">
+          <button type="button" class="target-tab active" data-doc-mode="upload">Importer fichiers (PDF / MD / TXT)</button>
+          <button type="button" class="target-tab" data-doc-mode="create">Nouveau document Markdown</button>
+          <button type="button" class="target-tab hidden" id="tab-doc-edit" data-doc-mode="edit">Modifier le document</button>
+        </div>
+
+        <!-- MODE UPLOAD -->
+        <div id="doc-panel-upload" class="doc-panel">
+          <h2>Importer des fichiers dans ton coffre</h2>
+          <p class="help-text">Glisse un ou plusieurs PDF, Markdown ou TXT (CV, cours, TP, lettres). Le texte des PDF est extrait et mis en cache automatiquement.</p>
+
+          <div id="dropzone" class="dropzone" tabindex="0">
+            <input id="upload-file-input" type="file" multiple accept=".pdf,.md,.markdown,.txt" class="hidden" />
+            <div id="dropzone-label">Glisse tes fichiers ici ou clique pour parcourir (.pdf, .md, .txt)</div>
+          </div>
+
+          <div class="row-2" style="margin-top: 12px;">
+            <label class="field">
+              <span>Dossier cible</span>
+              <select id="upload-folder"></select>
+            </label>
+            <label class="field">
+              <span>Sensibilité</span>
+              <select id="upload-sensitivity">
+                <option value="public">Public</option>
+                <option value="standard" selected>Standard</option>
+                <option value="private">Privé</option>
+              </select>
+            </label>
+          </div>
+
+          <label class="field">
+            <span>Résumé en 1 ligne (pour le catalogue LLM)</span>
+            <input id="upload-summary" type="text" placeholder="ex. Fine-tuning CamemBERT sur 14k tickets (F1=0.89)" />
+          </label>
+
+          <div class="row-3">
+            <label class="field">
+              <span>Langue</span>
+              <select id="upload-lang">
+                <option value="">Universelle</option>
+                <option value="fr">fr</option>
+                <option value="en">en</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Variante</span>
+              <input id="upload-variant" type="text" placeholder="ex. data" />
+            </label>
+            <label class="field">
+              <span>Tags (virgules)</span>
+              <input id="upload-tags" type="text" placeholder="ex. nlp, cours" />
+            </label>
+          </div>
+
+          <div class="actions">
+            <button id="upload-submit-btn" type="button" class="btn-primary">Importer dans le coffre</button>
+          </div>
+          <p id="upload-status" class="status-note" aria-live="polite"></p>
+        </div>
+
+        <!-- MODE CREATE MD -->
+        <div id="doc-panel-create" class="doc-panel hidden">
+          <h2>Créer un document Markdown</h2>
+          <div class="row-2">
+            <label class="field">
+              <span>Dossier cible</span>
+              <select id="create-folder"></select>
+            </label>
+            <label class="field">
+              <span>Nom du fichier</span>
+              <input id="create-filename" type="text" placeholder="ex. stage-l3.md" />
+            </label>
+          </div>
+
+          <label class="field">
+            <span>Titre</span>
+            <input id="create-title" type="text" placeholder="ex. Stage Développeur Python L3" />
+          </label>
+
+          <label class="field">
+            <span>Résumé en 1 ligne</span>
+            <input id="create-summary" type="text" placeholder="ex. API FastAPI chez DataFlow Lab, latence -38%" />
+          </label>
+
+          <div class="row-3">
+            <label class="field">
+              <span>Langue</span>
+              <select id="create-lang">
+                <option value="">Universelle</option>
+                <option value="fr">fr</option>
+                <option value="en">en</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Sensibilité</span>
+              <select id="create-sensitivity">
+                <option value="public">Public</option>
+                <option value="standard" selected>Standard</option>
+                <option value="private">Privé</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Tags (virgules)</span>
+              <input id="create-tags" type="text" placeholder="ex. stage, python" />
+            </label>
+          </div>
+
+          <label class="field">
+            <span>Contenu Markdown</span>
+            <textarea id="create-content" rows="10" placeholder="# Mon document&#10;&#10;Contenu détaillé..."></textarea>
+          </label>
+
+          <button id="create-doc-submit-btn" type="button" class="btn-primary">Créer le document</button>
+          <p id="create-doc-status" class="status-note" aria-live="polite"></p>
+        </div>
+
+        <!-- MODE EDIT / INSPECT -->
+        <div id="doc-panel-edit" class="doc-panel hidden">
+          <div class="pane-head">
+            <h2 id="edit-doc-id" class="mono"></h2>
+            <div class="actions">
+              <button id="edit-save-btn" type="button" class="btn-primary">Enregistrer</button>
+              <button id="edit-delete-btn" type="button" class="btn-danger">Supprimer</button>
+            </div>
+          </div>
+
+          <div id="edit-meta-fields">
+            <label class="field">
+              <span>Titre</span>
+              <input id="edit-title" type="text" />
+            </label>
+            <label class="field">
+              <span>Résumé en 1 ligne (_index.yaml)</span>
+              <input id="edit-summary" type="text" />
+            </label>
+            <div class="row-3">
+              <label class="field">
+                <span>Langue</span>
+                <select id="edit-lang">
+                  <option value="">Universelle</option>
+                  <option value="fr">fr</option>
+                  <option value="en">en</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Variante</span>
+                <input id="edit-variant" type="text" />
+              </label>
+              <label class="field">
+                <span>Sensibilité</span>
+                <select id="edit-sensitivity">
+                  <option value="public">Public</option>
+                  <option value="standard">Standard</option>
+                  <option value="private">Privé</option>
+                </select>
+              </label>
+            </div>
+            <label class="field">
+              <span>Tags (virgules)</span>
+              <input id="edit-tags" type="text" />
+            </label>
+          </div>
+
+          <div id="edit-raw-wrap">
+            <label class="field">
+              <span>Contenu brut (Markdown / texte)</span>
+              <textarea id="edit-raw-text" rows="14" class="mono"></textarea>
+            </label>
+          </div>
+
+          <div id="edit-pdf-wrap" class="hidden">
+            <p class="help-text">Aperçu du texte extrait du PDF (lecture seule — les métadonnées ci-dessus sont enregistrées dans <code>_index.yaml</code>) :</p>
+            <pre id="edit-pdf-text" class="code-preview" style="max-height: 280px;"></pre>
+          </div>
+
+          <p id="edit-doc-status" class="status-note" aria-live="polite"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- VUE 3: PROPOSITIONS & META-PROMPTS -->
     <section id="view-proposals" class="view two-col-grid">
       <div class="pane">
         <div class="pane-head">
@@ -152,7 +356,7 @@
       </div>
     </section>
 
-    <!-- VUE 3: SKILLS -->
+    <!-- VUE 4: SKILLS -->
     <section id="view-skills" class="view two-col-grid">
       <div class="pane">
         <h2>Skills centralisés</h2>

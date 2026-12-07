@@ -8,9 +8,11 @@ import shutil
 import zipfile
 
 from fastapi.testclient import TestClient
+import yaml
 
 from conper.proposals import create_proposal
 from conper.web.app import create_app
+from tests.conftest import make_pdf
 
 
 def test_web_overview_compile_detect_and_export_zip(sample_vault: Path) -> None:
@@ -132,3 +134,118 @@ def test_web_proposals_skills_prompts_and_save_offer(sample_vault: Path, tmp_pat
     assert res_save.status_code == 200
     saved_rel = res_save.json()["path"]
     assert (vault_copy / saved_rel).exists()
+
+
+def test_web_folders_and_document_upload_crud(sample_vault: Path, tmp_path: Path) -> None:
+    vault_copy = tmp_path / "vault-docs"
+    shutil.copytree(sample_vault, vault_copy)
+    client = TestClient(create_app(vault_copy))
+
+    # 1. List & create folders (reject reserved & traversal)
+    res_folders = client.get("/api/folders")
+    assert res_folders.status_code == 200
+    assert "cours" in res_folders.json()["folders"]
+    assert "." in res_folders.json()["folders"]
+
+    res_new_folder = client.post("/api/folders", json={"name": "scolarite"})
+    assert res_new_folder.status_code == 200
+    assert (vault_copy / "scolarite/_index.yaml").exists()
+
+    assert client.post("/api/folders", json={"name": "skills"}).status_code == 400
+    assert client.post("/api/folders", json={"name": "../escape"}).status_code == 400
+
+    # 2. Upload real PDF into cours/ with 1-line summary
+    pdf_src = make_pdf(tmp_path / "tp-rag.pdf", "TP RAG avec FAISS et embeddings multilingues.")
+    with pdf_src.open("rb") as fh:
+        res_up = client.post(
+            "/api/documents/upload",
+            data={
+                "folder": "cours",
+                "title": "TP RAG FAISS",
+                "summary": "Indexation vectorielle FAISS et pipeline RAG en Python.",
+                "tags": "rag, faiss",
+                "sensitivity": "public",
+            },
+            files={"file": ("tp-rag.pdf", fh, "application/pdf")},
+        )
+    assert res_up.status_code == 200, res_up.text
+    up_data = res_up.json()
+    assert up_data["id"] == "cours/tp-rag.pdf"
+    assert (vault_copy / "cours/tp-rag.pdf").exists()
+
+    idx = yaml.safe_load((vault_copy / "cours/_index.yaml").read_text(encoding="utf-8"))
+    assert "tp-nlp-camembert.pdf" in idx
+    assert idx["tp-rag.pdf"]["summary"] == "Indexation vectorielle FAISS et pipeline RAG en Python."
+
+    # Appears in compiled catalog immediately
+    res_comp = client.post(
+        "/api/compile",
+        json={"profile_id": "recherche-de-stage", "target_id": "claude"},
+    )
+    assert "[cours/tp-rag.pdf]" in res_comp.text
+
+    # Rejects unsupported extension
+    res_bad_ext = client.post(
+        "/api/documents/upload",
+        data={"folder": "cours"},
+        files={"file": ("virus.exe", b"MZ", "application/octet-stream")},
+    )
+    assert res_bad_ext.status_code == 400
+
+    # 3. Create Markdown document
+    res_create = client.post(
+        "/api/documents/create",
+        json={
+            "folder": "scolarite",
+            "filename": "notes-m1",
+            "title": "Notes M1",
+            "summary": "Releve de notes M1 Data Science.",
+            "content": "# Notes M1\n\nMoyenne generale : 16.2/20.",
+            "lang": "fr",
+            "sensitivity": "standard",
+            "tags": ["notes", "m1"],
+        },
+    )
+    assert res_create.status_code == 200
+    assert res_create.json()["id"] == "scolarite/notes-m1.md"
+
+    # 4. Read MD (editable) and PDF (extracted text + editable metadata)
+    res_get_md = client.get("/api/documents/scolarite/notes-m1.md")
+    assert res_get_md.status_code == 200
+    md_doc = res_get_md.json()
+    assert md_doc["editable"] is True
+    assert "16.2/20" in md_doc["raw_text"]
+
+    res_get_pdf = client.get("/api/documents/cours/tp-rag.pdf")
+    assert res_get_pdf.status_code == 200
+    pdf_doc = res_get_pdf.json()
+    assert pdf_doc["editable"] is False
+    assert "FAISS" in pdf_doc["extracted_text"]
+
+    # 5. Update MD content & update PDF metadata
+    res_put_md = client.put(
+        "/api/documents/scolarite/notes-m1.md",
+        json={"raw_text": "---\ntitle: Notes M1\nsummary: Releve mis a jour.\n---\nMoyenne : 16.8/20.\n"},
+    )
+    assert res_put_md.status_code == 200
+    assert "16.8/20" in (vault_copy / "scolarite/notes-m1.md").read_text(encoding="utf-8")
+
+    res_put_pdf = client.put(
+        "/api/documents/cours/tp-rag.pdf",
+        json={"summary": "Nouveau resume 1-ligne RAG FAISS.", "tags": ["rag", "llm"]},
+    )
+    assert res_put_pdf.status_code == 200
+    idx2 = yaml.safe_load((vault_copy / "cours/_index.yaml").read_text(encoding="utf-8"))
+    assert idx2["tp-rag.pdf"]["summary"] == "Nouveau resume 1-ligne RAG FAISS."
+
+    # 6. Delete PDF removes file and cleans _index.yaml
+    res_del = client.delete("/api/documents/cours/tp-rag.pdf")
+    assert res_del.status_code == 200
+    assert not (vault_copy / "cours/tp-rag.pdf").exists()
+    idx3 = yaml.safe_load((vault_copy / "cours/_index.yaml").read_text(encoding="utf-8"))
+    assert "tp-rag.pdf" not in idx3
+
+    # 7. Path traversal guard
+    assert client.get("/api/documents/../../etc/passwd").status_code in (400, 404)
+    assert client.delete("/api/documents/../../etc/passwd").status_code in (400, 404)
+
