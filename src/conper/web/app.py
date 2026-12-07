@@ -82,6 +82,15 @@ class UpdateDocumentRequest(BaseModel):
     tags: Optional[list[str]] = None
 
 
+class BatchMoveRequest(BaseModel):
+    doc_ids: list[str]
+    target_folder: str
+
+
+class BatchDeleteRequest(BaseModel):
+    doc_ids: list[str]
+
+
 _FOLDER_NAME_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_\-]{0,60}$")
 
 
@@ -346,6 +355,76 @@ def create_app(vault_path: Path) -> FastAPI:
 
         rel_id = target.resolve().relative_to(v.root.resolve()).as_posix()
         return {"id": rel_id}
+
+    def _resolve_doc_target(v: Vault, doc_id: str) -> Path:
+        target = safe_resolve_under(v.root, doc_id)
+        rel_parts = target.relative_to(v.root).parts
+        if rel_parts and rel_parts[0] in _RESERVED_TOP_DIRS:
+            raise ValueError(f"Reserved folder in '{doc_id}'")
+        return target
+
+    @app.post("/api/documents/move")
+    def api_move_documents(req: BatchMoveRequest) -> dict:
+        v = _vault()
+        try:
+            dest_dir = _validate_target_folder(v.root, req.target_folder)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        dest_dir.mkdir(parents=True, exist_ok=True)
+
+        moved: list[dict[str, str]] = []
+        errors: list[str] = []
+        for doc_id in req.doc_ids:
+            try:
+                src = _resolve_doc_target(v, doc_id)
+                if not src.is_file():
+                    errors.append(f"Introuvable : {doc_id}")
+                    continue
+                dst = safe_resolve_under(dest_dir, src.name)
+                if dst == src:
+                    continue
+                old_meta: dict = {}
+                if src.parent != v.root:
+                    old_idx, _ = load_folder_index(src.parent)
+                    old_meta = dict(old_idx.get(src.name, {}))
+                src.rename(dst)
+                if src.parent != v.root:
+                    _remove_folder_index_entry(src.parent, src.name)
+                if dest_dir != v.root and old_meta:
+                    _upsert_folder_index(
+                        dest_dir,
+                        dst.name,
+                        title=old_meta.get("title"),
+                        summary=old_meta.get("summary"),
+                        lang=old_meta.get("lang"),
+                        variant=old_meta.get("variant"),
+                        sensitivity=old_meta.get("sensitivity"),
+                        tags=old_meta.get("tags"),
+                    )
+                new_id = dst.resolve().relative_to(v.root.resolve()).as_posix()
+                moved.append({"from": doc_id, "to": new_id})
+            except ValueError as exc:
+                errors.append(str(exc))
+        return {"moved": moved, "errors": errors}
+
+    @app.post("/api/documents/batch-delete")
+    def api_batch_delete_documents(req: BatchDeleteRequest) -> dict:
+        v = _vault()
+        deleted: list[str] = []
+        errors: list[str] = []
+        for doc_id in req.doc_ids:
+            try:
+                target = _resolve_doc_target(v, doc_id)
+                if not target.is_file():
+                    errors.append(f"Introuvable : {doc_id}")
+                    continue
+                target.unlink()
+                if target.parent != v.root:
+                    _remove_folder_index_entry(target.parent, target.name)
+                deleted.append(doc_id)
+            except ValueError as exc:
+                errors.append(str(exc))
+        return {"deleted": deleted, "errors": errors}
 
     @app.get("/api/documents/{doc_id:path}")
     def api_get_document(doc_id: str) -> dict:

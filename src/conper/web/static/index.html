@@ -115,7 +115,10 @@
         <div>
           <div class="pane-head">
             <h2>Catalogue et ajouts manuels</h2>
-            <button id="goto-docs-btn" type="button" class="btn-secondary">+ Ajouter</button>
+            <div class="actions">
+              <button id="clear-catalog-btn" type="button" class="btn-secondary hidden">Tout décocher</button>
+              <button id="goto-docs-btn" type="button" class="btn-secondary">+ Ajouter</button>
+            </div>
           </div>
           <p class="help-text">Coche des documents pour les inclure en entier dans la compilation.</p>
           <div id="catalog-tree" class="catalog-tree"></div>
@@ -138,6 +141,25 @@
         <p id="folder-status" class="status-note"></p>
 
         <div id="folder-pills" class="folder-pills"></div>
+
+        <div class="bulk-toolbar">
+          <div class="bulk-top">
+            <label class="check-inline">
+              <input id="docs-select-all" type="checkbox" />
+              <span>Tout sélectionner</span>
+            </label>
+            <span id="docs-selected-count" class="muted mono">0 sélectionné</span>
+          </div>
+          <div id="docs-bulk-actions" class="bulk-actions hidden">
+            <button id="bulk-to-composer-btn" type="button" class="btn-primary">Ajouter au Compositeur</button>
+            <div class="bulk-move-row">
+              <select id="bulk-move-folder"></select>
+              <button id="bulk-move-btn" type="button" class="btn-secondary">Déplacer</button>
+            </div>
+            <button id="bulk-delete-btn" type="button" class="btn-danger">Supprimer</button>
+          </div>
+        </div>
+
         <div id="docs-list" class="docs-list"></div>
       </div>
 
@@ -157,6 +179,7 @@
             <input id="upload-file-input" type="file" multiple accept=".pdf,.md,.markdown,.txt" class="hidden" />
             <div id="dropzone-label">Glisse tes fichiers ici ou clique pour parcourir (.pdf, .md, .txt)</div>
           </div>
+          <div id="upload-file-chips" class="detected-chips"></div>
 
           <div class="row-2" style="margin-top: 12px;">
             <label class="field">

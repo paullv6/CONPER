@@ -249,3 +249,60 @@ def test_web_folders_and_document_upload_crud(sample_vault: Path, tmp_path: Path
     assert client.get("/api/documents/../../etc/passwd").status_code in (400, 404)
     assert client.delete("/api/documents/../../etc/passwd").status_code in (400, 404)
 
+
+def test_web_batch_move_and_batch_delete(sample_vault: Path, tmp_path: Path) -> None:
+    vault_copy = tmp_path / "vault-batch"
+    shutil.copytree(sample_vault, vault_copy)
+    client = TestClient(create_app(vault_copy))
+
+    assert client.post("/api/folders", json={"name": "archive"}).status_code == 200
+
+    # Batch move 2 docs from cours/ to archive/ + 1 traversal ID
+    res_move = client.post(
+        "/api/documents/move",
+        json={
+            "doc_ids": [
+                "cours/tp-nlp-camembert.pdf",
+                "cours/systemes-distribues.md",
+                "../../etc/passwd",
+            ],
+            "target_folder": "archive",
+        },
+    )
+    assert res_move.status_code == 200, res_move.text
+    move_data = res_move.json()
+    assert len(move_data["moved"]) == 2
+    assert len(move_data["errors"]) == 1
+    assert (vault_copy / "archive/tp-nlp-camembert.pdf").exists()
+    assert (vault_copy / "archive/systemes-distribues.md").exists()
+    assert not (vault_copy / "cours/tp-nlp-camembert.pdf").exists()
+
+    # _index.yaml metadata migrated cleanly
+    arch_idx = yaml.safe_load((vault_copy / "archive/_index.yaml").read_text(encoding="utf-8"))
+    assert "tp-nlp-camembert.pdf" in arch_idx
+    old_idx = yaml.safe_load((vault_copy / "cours/_index.yaml").read_text(encoding="utf-8"))
+    assert "tp-nlp-camembert.pdf" not in old_idx
+
+    # Batch delete the 2 moved docs + 1 invalid ID
+    res_del = client.post(
+        "/api/documents/batch-delete",
+        json={
+            "doc_ids": [
+                "archive/tp-nlp-camembert.pdf",
+                "archive/systemes-distribues.md",
+                "../../etc/passwd",
+            ]
+        },
+    )
+    assert res_del.status_code == 200, res_del.text
+    del_data = res_del.json()
+    assert set(del_data["deleted"]) == {
+        "archive/tp-nlp-camembert.pdf",
+        "archive/systemes-distribues.md",
+    }
+    assert len(del_data["errors"]) == 1
+    assert not (vault_copy / "archive/tp-nlp-camembert.pdf").exists()
+    arch_idx_after = yaml.safe_load((vault_copy / "archive/_index.yaml").read_text(encoding="utf-8"))
+    assert "tp-nlp-camembert.pdf" not in arch_idx_after
+
+

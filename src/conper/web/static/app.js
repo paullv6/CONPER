@@ -8,6 +8,7 @@ const state = {
   docFolderFilter: "all",
   docMode: "upload",
   selectedDocId: null,
+  selectedDocIds: new Set(),
   selectedFiles: [],
 };
 
@@ -113,14 +114,35 @@ function renderTargetTabs() {
 function renderCatalogTree() {
   const tree = document.getElementById("catalog-tree");
   tree.innerHTML = "";
+  document.getElementById("clear-catalog-btn").classList.toggle("hidden", state.extraDocIds.size === 0);
+
   const grouped = state.overview.documents_by_folder;
   Object.entries(grouped).forEach(([folder, docs]) => {
     const group = document.createElement("div");
     group.className = "catalog-group";
-    const title = document.createElement("div");
+
+    const head = document.createElement("div");
+    head.className = "catalog-group-head";
+    const title = document.createElement("span");
     title.className = "catalog-group-title";
     title.textContent = `${folder} (${docs.length})`;
-    group.appendChild(title);
+
+    const allChecked = docs.length > 0 && docs.every((d) => state.extraDocIds.has(d.id));
+    const toggleBtn = document.createElement("button");
+    toggleBtn.type = "button";
+    toggleBtn.className = "mini-link-btn";
+    toggleBtn.textContent = allChecked ? "Aucun" : "Tout cocher";
+    toggleBtn.addEventListener("click", () => {
+      docs.forEach((d) => {
+        if (allChecked) state.extraDocIds.delete(d.id);
+        else state.extraDocIds.add(d.id);
+      });
+      renderCatalogTree();
+      runCompile();
+    });
+
+    head.append(title, toggleBtn);
+    group.appendChild(head);
 
     docs.forEach((doc) => {
       const row = document.createElement("label");
@@ -131,6 +153,8 @@ function renderCatalogTree() {
       cb.addEventListener("change", () => {
         if (cb.checked) state.extraDocIds.add(doc.id);
         else state.extraDocIds.delete(doc.id);
+        document.getElementById("clear-catalog-btn").classList.toggle("hidden", state.extraDocIds.size === 0);
+        renderCatalogTree();
         runCompile();
       });
 
@@ -161,8 +185,9 @@ function setDocMode(mode) {
 
 function populateFolderSelects() {
   const folders = state.overview.folders || ["."];
-  ["upload-folder", "create-folder"].forEach((selId) => {
+  ["upload-folder", "create-folder", "bulk-move-folder"].forEach((selId) => {
     const sel = document.getElementById(selId);
+    if (!sel) return;
     const prev = sel.value;
     sel.innerHTML = "";
     folders.forEach((f) => {
@@ -174,6 +199,28 @@ function populateFolderSelects() {
     if (prev && folders.includes(prev)) sel.value = prev;
     else if (folders.includes("cours") && selId === "upload-folder") sel.value = "cours";
   });
+}
+
+function getVisibleDocs() {
+  const grouped = state.overview.documents_by_folder;
+  const visibleEntries = Object.entries(grouped).filter(
+    ([folder]) => state.docFolderFilter === "all" || folder === state.docFolderFilter
+  );
+  return visibleEntries.flatMap(([, docs]) => docs);
+}
+
+function updateBulkToolbar(visibleDocs) {
+  const count = state.selectedDocIds.size;
+  document.getElementById("docs-selected-count").textContent =
+    count <= 1 ? `${count} sélectionné` : `${count} sélectionnés`;
+  document.getElementById("docs-bulk-actions").classList.toggle("hidden", count === 0);
+  document.getElementById("bulk-delete-btn").textContent = `Supprimer (${count})`;
+
+  const selectAllEl = document.getElementById("docs-select-all");
+  selectAllEl.checked =
+    visibleDocs.length > 0 && visibleDocs.every((d) => state.selectedDocIds.has(d.id));
+  selectAllEl.indeterminate =
+    count > 0 && !selectAllEl.checked && visibleDocs.some((d) => state.selectedDocIds.has(d.id));
 }
 
 function renderDocumentsView() {
@@ -207,32 +254,75 @@ function renderDocumentsView() {
     pills.appendChild(btn);
   });
 
+  const visibleDocs = getVisibleDocs();
+  // Drop selected IDs that no longer exist in vault
+  const allValidIds = new Set(Object.values(state.overview.documents_by_folder).flat().map((d) => d.id));
+  for (const id of Array.from(state.selectedDocIds)) {
+    if (!allValidIds.has(id)) state.selectedDocIds.delete(id);
+  }
+  updateBulkToolbar(visibleDocs);
+
   const list = document.getElementById("docs-list");
   list.innerHTML = "";
-  const grouped = state.overview.documents_by_folder;
-  const visibleEntries = Object.entries(grouped).filter(
-    ([folder]) => state.docFolderFilter === "all" || folder === state.docFolderFilter
-  );
+  visibleDocs.forEach((doc) => {
+    const row = document.createElement("div");
+    row.className = "doc-row";
 
-  let count = 0;
-  visibleEntries.forEach(([folder, docs]) => {
-    docs.forEach((doc) => {
-      count += 1;
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = `list-item ${doc.id === state.selectedDocId ? "active" : ""}`;
-      btn.innerHTML =
-        `<div><span class="doc-type-badge">${doc.file_type.toUpperCase()}</span><strong>${doc.title}</strong></div>` +
-        `<div class="mono muted">${doc.id}</div>` +
-        `<div class="muted">${doc.summary}</div>`;
-      btn.addEventListener("click", () => openDocumentEditor(doc.id));
-      list.appendChild(btn);
+    const checkWrap = document.createElement("label");
+    checkWrap.className = "doc-row-check";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = state.selectedDocIds.has(doc.id);
+    cb.ariaLabel = `Sélectionner ${doc.id}`;
+    cb.addEventListener("change", () => {
+      if (cb.checked) state.selectedDocIds.add(doc.id);
+      else state.selectedDocIds.delete(doc.id);
+      updateBulkToolbar(visibleDocs);
     });
+    checkWrap.appendChild(cb);
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `list-item ${doc.id === state.selectedDocId ? "active" : ""}`;
+    btn.innerHTML =
+      `<div><span class="doc-type-badge">${doc.file_type.toUpperCase()}</span><strong>${doc.title}</strong></div>` +
+      `<div class="mono muted">${doc.id}</div>` +
+      `<div class="muted">${doc.summary}</div>`;
+    btn.addEventListener("click", () => openDocumentEditor(doc.id));
+
+    row.append(checkWrap, btn);
+    list.appendChild(row);
   });
 
-  if (count === 0) {
+  if (visibleDocs.length === 0) {
     list.innerHTML = '<p class="help-text">Aucun document dans ce dossier. Importe un PDF ou crée un fichier Markdown à droite.</p>';
   }
+}
+
+function renderUploadFileChips() {
+  const wrap = document.getElementById("upload-file-chips");
+  wrap.innerHTML = "";
+  document.getElementById("dropzone-label").textContent = state.selectedFiles.length
+    ? `${state.selectedFiles.length} fichier(s) prêt(s) à importer — clique ou glisse pour en ajouter d'autres`
+    : "Glisse tes fichiers ici ou clique pour parcourir (.pdf, .md, .txt)";
+
+  state.selectedFiles.forEach((file, idx) => {
+    const chip = document.createElement("span");
+    chip.className = "chip chip-remove";
+    const nameSpan = document.createElement("span");
+    nameSpan.textContent = file.name;
+    const xBtn = document.createElement("button");
+    xBtn.type = "button";
+    xBtn.className = "chip-x";
+    xBtn.textContent = "×";
+    xBtn.ariaLabel = `Retirer ${file.name}`;
+    xBtn.addEventListener("click", () => {
+      state.selectedFiles.splice(idx, 1);
+      renderUploadFileChips();
+    });
+    chip.append(nameSpan, xBtn);
+    wrap.appendChild(chip);
+  });
 }
 
 async function openDocumentEditor(docId) {
@@ -370,9 +460,67 @@ function wireDocumentsEvents() {
     setDocMode("upload");
   });
   document.getElementById("open-upload-btn").addEventListener("click", () => setDocMode("upload"));
+  document.getElementById("clear-catalog-btn").addEventListener("click", () => {
+    state.extraDocIds.clear();
+    renderCatalogTree();
+    runCompile();
+  });
 
   document.querySelectorAll("[data-doc-mode]").forEach((btn) => {
     btn.addEventListener("click", () => setDocMode(btn.dataset.docMode));
+  });
+
+  document.getElementById("docs-select-all").addEventListener("change", (e) => {
+    const visibleDocs = getVisibleDocs();
+    visibleDocs.forEach((d) => {
+      if (e.target.checked) state.selectedDocIds.add(d.id);
+      else state.selectedDocIds.delete(d.id);
+    });
+    renderDocumentsView();
+  });
+
+  document.getElementById("bulk-to-composer-btn").addEventListener("click", async () => {
+    for (const id of state.selectedDocIds) {
+      state.extraDocIds.add(id);
+    }
+    switchView("composer");
+    renderCatalogTree();
+    await runCompile();
+  });
+
+  document.getElementById("bulk-move-btn").addEventListener("click", async () => {
+    const docIds = Array.from(state.selectedDocIds);
+    const targetFolder = document.getElementById("bulk-move-folder").value;
+    if (!docIds.length) return;
+    const res = await api("/api/documents/move", {
+      method: "POST",
+      body: JSON.stringify({ doc_ids: docIds, target_folder: targetFolder }),
+    });
+    const data = await res.json();
+    state.selectedDocIds.clear();
+    document.getElementById("folder-status").textContent = `${data.moved.length} document(s) déplacé(s) vers ${targetFolder}.`;
+    await loadOverview();
+  });
+
+  document.getElementById("bulk-delete-btn").addEventListener("click", async () => {
+    const docIds = Array.from(state.selectedDocIds);
+    if (!docIds.length) return;
+    const res = await api("/api/documents/batch-delete", {
+      method: "POST",
+      body: JSON.stringify({ doc_ids: docIds }),
+    });
+    const data = await res.json();
+    for (const id of data.deleted) {
+      state.selectedDocIds.delete(id);
+      state.extraDocIds.delete(id);
+      if (state.selectedDocId === id) {
+        state.selectedDocId = null;
+        document.getElementById("tab-doc-edit").classList.add("hidden");
+        setDocMode("upload");
+      }
+    }
+    document.getElementById("folder-status").textContent = `${data.deleted.length} document(s) supprimé(s).`;
+    await loadOverview();
   });
 
   document.getElementById("create-folder-btn").addEventListener("click", async () => {
@@ -393,15 +541,23 @@ function wireDocumentsEvents() {
 
   const dropzone = document.getElementById("dropzone");
   const fileInput = document.getElementById("upload-file-input");
-  const updateFileLabel = (files) => {
-    state.selectedFiles = Array.from(files || []);
-    document.getElementById("dropzone-label").textContent = state.selectedFiles.length
-      ? state.selectedFiles.map((f) => f.name).join(", ")
-      : "Glisse tes fichiers ici ou clique pour parcourir (.pdf, .md, .txt)";
+  const addFiles = (files) => {
+    const existingKeys = new Set(state.selectedFiles.map((f) => `${f.name}:${f.size}`));
+    for (const f of Array.from(files || [])) {
+      const key = `${f.name}:${f.size}`;
+      if (!existingKeys.has(key)) {
+        state.selectedFiles.push(f);
+        existingKeys.add(key);
+      }
+    }
+    renderUploadFileChips();
   };
 
   dropzone.addEventListener("click", () => fileInput.click());
-  fileInput.addEventListener("change", () => updateFileLabel(fileInput.files));
+  fileInput.addEventListener("change", () => {
+    addFiles(fileInput.files);
+    fileInput.value = "";
+  });
   dropzone.addEventListener("dragover", (e) => {
     e.preventDefault();
     dropzone.classList.add("dragover");
@@ -410,7 +566,7 @@ function wireDocumentsEvents() {
   dropzone.addEventListener("drop", (e) => {
     e.preventDefault();
     dropzone.classList.remove("dragover");
-    updateFileLabel(e.dataTransfer.files);
+    addFiles(e.dataTransfer.files);
   });
 
   document.getElementById("upload-submit-btn").addEventListener("click", async () => {
@@ -442,10 +598,9 @@ function wireDocumentsEvents() {
         uploadedIds.push(data.id);
       }
       state.selectedFiles = [];
-      fileInput.value = "";
       document.getElementById("upload-summary").value = "";
-      updateFileLabel([]);
-      status.textContent = `Importé : ${uploadedIds.join(", ")}`;
+      renderUploadFileChips();
+      status.textContent = `Importé (${uploadedIds.length}) : ${uploadedIds.join(", ")}`;
       await loadOverview();
       if (uploadedIds.length === 1) await openDocumentEditor(uploadedIds[0]);
     } catch (err) {
@@ -532,6 +687,7 @@ function wireDocumentsEvents() {
     const targetId = state.selectedDocId;
     await api(`/api/documents/${encodeURI(targetId)}`, { method: "DELETE" });
     state.selectedDocId = null;
+    state.selectedDocIds.delete(targetId);
     state.extraDocIds.delete(targetId);
     document.getElementById("tab-doc-edit").classList.add("hidden");
     setDocMode("upload");
