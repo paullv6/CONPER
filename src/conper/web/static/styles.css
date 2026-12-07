@@ -1,13 +1,15 @@
 :root {
-  --bg: #F7F8FA;
-  --surface: #FFFFFF;
-  --ink: #141923;
-  --muted: #556070;
-  --accent: #1D4ED8;
-  --ok: #15803D;
-  --warn: #B45309;
-  --danger: #B91C1C;
-  --border: #DCE1E8;
+  color-scheme: dark;
+  --bg: #0F131A;
+  --surface: #161B24;
+  --surface-elevated: #1C2330;
+  --ink: #E6EAF2;
+  --muted: #94A0B4;
+  --accent: #3B82F6;
+  --ok: #22C55E;
+  --warn: #F59E0B;
+  --danger: #EF4444;
+  --border: #262F3F;
   --sans: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --mono: ui-monospace, "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
 }
@@ -158,7 +160,7 @@ textarea {
   font-family: inherit;
   font-size: 13px;
   color: var(--ink);
-  background: var(--surface);
+  background: var(--surface-elevated);
 }
 
 select:focus,
@@ -198,14 +200,15 @@ button:focus-visible {
   padding: 4px 9px;
   font-size: 12px;
   background: var(--bg);
+  color: var(--ink);
   border: 1px solid var(--border);
   border-radius: 4px;
 }
 
 .folder-pill.active {
-  background: var(--ink);
+  background: var(--accent);
   color: #FFFFFF;
-  border-color: var(--ink);
+  border-color: var(--accent);
 }
 
 .doc-mode-tabs {
@@ -228,7 +231,7 @@ button:focus-visible {
 }
 
 .dropzone.dragover {
-  background: #EFF6FF;
+  background: #1B283E;
   color: var(--ink);
 }
 
@@ -239,7 +242,8 @@ button:focus-visible {
   padding: 1px 5px;
   border: 1px solid var(--border);
   border-radius: 3px;
-  background: var(--surface);
+  background: var(--surface-elevated);
+  color: var(--ink);
   margin-right: 6px;
 }
 
@@ -292,16 +296,17 @@ button:focus-visible {
 .target-tab {
   padding: 5px 10px;
   border: 1px solid var(--border);
-  background: var(--surface);
+  background: var(--surface-elevated);
+  color: var(--ink);
   border-radius: 4px;
   font-size: 12px;
   cursor: pointer;
 }
 
 .target-tab.active {
-  background: var(--ink);
+  background: var(--accent);
   color: #FFFFFF;
-  border-color: var(--ink);
+  border-color: var(--accent);
 }
 
 .actions {
@@ -316,6 +321,8 @@ button {
   padding: 6px 11px;
   border-radius: 4px;
   border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--ink);
   cursor: pointer;
 }
 
@@ -326,7 +333,7 @@ button {
 }
 
 .btn-secondary {
-  background: var(--surface);
+  background: var(--surface-elevated);
   color: var(--ink);
 }
 
@@ -454,7 +461,7 @@ button:disabled {
   align-items: flex-start;
   gap: 6px;
   padding: 4px 0;
-  border-bottom: 1px solid #F0F2F5;
+  border-bottom: 1px solid #1E2533;
   font-size: 12px;
 }
 
@@ -469,13 +476,14 @@ button:disabled {
   padding: 8px 10px;
   margin-bottom: 6px;
   background: var(--bg);
+  color: var(--ink);
   border: 1px solid var(--border);
   border-radius: 4px;
 }
 
 .list-item.active {
   border-color: var(--accent);
-  background: #EFF6FF;
+  background: #1B283E;
 }
 
 .diff-viewer {
@@ -491,14 +499,14 @@ button:disabled {
 
 .diff-add {
   display: block;
-  background: #DCFCE7;
-  color: #14532D;
+  background: rgba(34, 197, 94, 0.16);
+  color: #86EFAC;
 }
 
 .diff-del {
   display: block;
-  background: #FEE2E2;
-  color: #7F1D1D;
+  background: rgba(239, 68, 68, 0.18);
+  color: #FCA5A5;
 }
 
 @media (max-width: 1080px) {
