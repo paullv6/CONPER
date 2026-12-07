@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CONPER — Atelier de contexte personnel</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <strong>CONPER</strong>
+      <span id="vault-path" class="muted mono"></span>
+    </div>
+    <nav class="nav-tabs" aria-label="Navigation principale">
+      <button class="nav-btn active" data-view="composer">Compositeur</button>
+      <button class="nav-btn" data-view="proposals">Propositions <span id="pending-badge" class="badge">0</span></button>
+      <button class="nav-btn" data-view="skills">Skills <span id="skills-badge" class="badge">0</span></button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- VUE 1: COMPOSITEUR -->
+    <section id="view-composer" class="view active composer-grid">
+      <aside class="pane setup-pane">
+        <h2>Configuration</h2>
+
+        <label class="field">
+          <span>Profil</span>
+          <select id="profile-select"></select>
+        </label>
+
+        <div class="row-2">
+          <label class="field">
+            <span>Langue</span>
+            <select id="lang-select">
+              <option value="">Toutes</option>
+              <option value="fr">Français (fr)</option>
+              <option value="en">English (en)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Variante</span>
+            <input id="variant-input" type="text" placeholder="ex. data, backend" />
+          </label>
+        </div>
+
+        <label class="field">
+          <span>Sensibilité maximale</span>
+          <select id="sensitivity-select">
+            <option value="">Défaut de la cible</option>
+            <option value="public">Public</option>
+            <option value="standard">Standard</option>
+            <option value="private">Privé</option>
+          </select>
+        </label>
+
+        <label class="check-row">
+          <input id="redact-toggle" type="checkbox" />
+          <span>Masquer les données personnelles (PII)</span>
+        </label>
+
+        <div class="divider"></div>
+
+        <label class="field">
+          <span>Offre ponctuelle (optionnel)</span>
+          <textarea id="offer-text" rows="6" placeholder="Colle ici une offre de stage pour l'inclure dans le contexte compilé..."></textarea>
+        </label>
+
+        <div class="offer-save-row">
+          <input id="offer-title" type="text" placeholder="Nom entreprise / poste" />
+          <button id="save-offer-btn" type="button" class="btn-secondary">Enregistrer l'offre</button>
+        </div>
+        <p id="offer-status" class="status-note" aria-live="polite"></p>
+      </aside>
+
+      <section class="pane preview-pane">
+        <div class="preview-header">
+          <div id="target-tabs" class="target-tabs" role="tablist"></div>
+          <div class="actions">
+            <button id="copy-bundle-btn" type="button" class="btn-primary">Copier le contexte</button>
+            <button id="export-zip-btn" type="button" class="btn-secondary">Exporter le dossier</button>
+          </div>
+        </div>
+
+        <div class="budget-bar-wrap">
+          <div class="budget-meta">
+            <span id="budget-stats" class="mono">0 caractères · ~0 tokens</span>
+            <span id="budget-flags" class="muted"></span>
+          </div>
+          <div class="budget-track">
+            <div id="budget-fill" class="budget-fill"></div>
+          </div>
+        </div>
+
+        <pre id="compiled-preview" class="code-preview"></pre>
+      </section>
+
+      <aside class="pane catalog-pane">
+        <div class="detector-box">
+          <h2>Détecteur de demandes LLM</h2>
+          <p class="help-text">Colle la réponse d'un LLM web demandant des cours, TP ou projets du catalogue :</p>
+          <textarea id="llm-reply-input" rows="4" placeholder="Colle la réponse ici..."></textarea>
+          <div class="detector-actions">
+            <button id="detect-ids-btn" type="button" class="btn-secondary">Développer les IDs</button>
+            <button id="copy-detected-btn" type="button" class="btn-primary" disabled>Copier les documents demandés</button>
+          </div>
+          <div id="detected-list" class="detected-chips"></div>
+          <pre id="detected-preview" class="mini-preview hidden"></pre>
+        </div>
+
+        <div class="divider"></div>
+
+        <div>
+          <h2>Catalogue et ajouts manuels</h2>
+          <p class="help-text">Coche des documents pour les inclure en entier dans la compilation.</p>
+          <div id="catalog-tree" class="catalog-tree"></div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- VUE 2: PROPOSITIONS & META-PROMPTS -->
+    <section id="view-proposals" class="view two-col-grid">
+      <div class="pane">
+        <div class="pane-head">
+          <h2>Propositions en file d'attente</h2>
+          <button id="refresh-proposals-btn" type="button" class="btn-secondary">Actualiser</button>
+        </div>
+        <div id="proposals-list" class="proposals-list"></div>
+
+        <div class="divider"></div>
+        <h3>Méta-prompts (zéro clé API)</h3>
+        <p class="help-text">Copie un prompt vers ChatGPT, Claude ou Gemini pour amorcer ou enrichir ton coffre.</p>
+        <div class="prompt-buttons">
+          <button type="button" class="btn-secondary prompt-copy-btn" data-kind="bootstrap">Copier Bootstrap</button>
+          <button type="button" class="btn-secondary prompt-copy-btn" data-kind="capture">Copier Capture fin de session</button>
+          <button type="button" class="btn-secondary prompt-copy-btn" data-kind="index-pdfs">Copier Indexation PDF</button>
+        </div>
+        <pre id="prompt-preview" class="mini-preview hidden"></pre>
+      </div>
+
+      <div class="pane">
+        <div class="pane-head">
+          <h2 id="diff-title">Aperçu du diff</h2>
+          <div id="diff-actions" class="actions hidden">
+            <button id="approve-proposal-btn" type="button" class="btn-ok">Approuver</button>
+            <button id="reject-proposal-btn" type="button" class="btn-danger">Rejeter</button>
+          </div>
+        </div>
+        <p id="diff-rationale" class="help-text"></p>
+        <div id="diff-viewer" class="diff-viewer">Sélectionne une proposition à gauche pour inspecter ses modifications.</div>
+      </div>
+    </section>
+
+    <!-- VUE 3: SKILLS -->
+    <section id="view-skills" class="view two-col-grid">
+      <div class="pane">
+        <h2>Skills centralisés</h2>
+        <div id="skills-list" class="skills-list"></div>
+      </div>
+      <div class="pane">
+        <h2 id="skill-title">Sélectionne un skill</h2>
+        <p id="skill-desc" class="help-text"></p>
+        <pre id="skill-body" class="code-preview"></pre>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
